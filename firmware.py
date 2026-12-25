@@ -33,6 +33,11 @@ ERROR_PERMANENTLY_LOCKED = 11
 # The router asks for a captcha once this many logins have failed in a row
 CAPTCHA_AFTER_FAILED_LOGINS = 2
 
+# cfg_check values once an update check has ended, taken from the router's
+# Advanced_FirmwareUpgrade_Content.asp. Any other value means it is still running.
+CHECK_FAILED = ("2", "3")
+CHECK_SUCCEEDED = ("7", "9")
+
 # How long to wait for the router to finish checking the ASUS servers
 UPDATE_POLL_INTERVAL = 5
 UPDATE_POLL_ATTEMPTS = 12
@@ -90,15 +95,19 @@ class FirmwareVersion:
 class UpdateCheckResult:
     """Outcome of asking the router to check the ASUS update servers."""
 
-    finished: bool
-    error: str  # webs_state_error; "" or "0" means no error
+    status: str  # last cfg_check value
     update_available: bool
     latest_version: str  # raw webs_state_info value
 
     @property
     def failed(self):
         """True when the router could not reach the ASUS update servers."""
-        return self.error not in ("", "0")
+        return self.status in CHECK_FAILED
+
+    @property
+    def finished(self):
+        """True when the check ended, successfully or not."""
+        return self.failed or self.status in CHECK_SUCCEEDED
 
 
 class Router:
@@ -199,27 +208,23 @@ class Router:
     def check_for_update(self):
         """Have the router check the ASUS servers and wait for the result.
 
-        webs_state_update turns "1" once the check has finished (it does not mean
-        an update exists). webs_state_flag is "1" (or "2" for a forced update)
-        when a newer firmware is available, and webs_state_info holds the latest
-        version string the web UI shows.
+        Uses the same request as the web UI's "Check" button. Posting the
+        start_webs_update script to apply.cgi returns 200 without starting a
+        check, which leaves the result of an older check in NVRAM.
+
+        cfg_check tracks the progress of the check. webs_state_flag is "1" (or
+        "2" for a forced update) when a newer firmware is available, and
+        webs_state_info holds the latest version string the web UI shows.
         """
-        self.post("apply.cgi", data={
-            "action_mode": "apply",
-            "action_script": "start_webs_update",
-            "action_wait": "0",
-        })
-        finished = False
-        error = ""
+        self.get("apply.cgi?action_mode=firmware_check").raise_for_status()
+        status = ""
         for _ in range(UPDATE_POLL_ATTEMPTS):
             time.sleep(UPDATE_POLL_INTERVAL)
-            finished = self.nvram_get("webs_state_update") == "1"
-            error = self.nvram_get("webs_state_error")
-            if finished or error not in ("", "0"):
+            status = self.nvram_get("cfg_check")
+            if status in CHECK_FAILED + CHECK_SUCCEEDED:
                 break
         return UpdateCheckResult(
-            finished=finished,
-            error=error,
+            status=status,
             update_available=self.nvram_get("webs_state_flag") in ("1", "2"),
             latest_version=self.nvram_get("webs_state_info"),
         )
@@ -289,7 +294,7 @@ def log_in(router, username, password):
 def describe_update_result(result, current):
     """Explain the outcome of an update check to the user."""
     if result.failed:
-        return f"The router failed to reach the ASUS update servers (error code {result.error})."
+        return f"The router failed to reach the ASUS update servers (check status {result.status})."
     if not result.finished:
         return "Timed out waiting for the router to finish checking for updates."
     if result.update_available:
