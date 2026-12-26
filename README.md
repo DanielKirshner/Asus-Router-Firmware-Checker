@@ -20,11 +20,11 @@ You'll be prompted for:
 Example output:
 
 ```
-Current version: 3.0.0.6.102_40284-g167db18_1581-gca342_BB0B
+Current version: 3.0.0.6.102_40284
 Checking against ASUS servers...
 
-A new firmware update is available: 3.0.0.6.102_40338-g47bdafb_1586-g1f414
-Current version: 3.0.0.6.102_40284-g167db18_1581-gca342_BB0B
+A new firmware update is available: 3.0.0.6.102_40338
+Current version: 3.0.0.6.102_40284
 ```
 
 ## How it works
@@ -38,7 +38,10 @@ The script drives the router's web interface the same way the browser UI does:
 
 In `firmware.py`, `Router` wraps the HTTP calls, while `log_in` and `check_asus_firmware_update` hold the flow.
 
-## Notes
+## Important Notes
 
-- Tested on RT-BE58U and RT-BE88U (firmware 3.0.0.6.x). The script has a marked spot where you can hook in notifications (Telegram bot, email, etc.).
-- After 2 failed logins the router requires a captcha. The script opens the captcha image and asks you to type it. It never guesses, because each wrong answer counts as a failed login and 10 failures lock the router's web UI until a factory reset.
+- The script has a marked spot where you can hook in notifications (Telegram bot, email, etc.).
+
+- ‼️ After 2 failed logins the router requires a captcha.
+The script opens the captcha image and asks you to type it.
+It never guesses, because each wrong answer counts as a failed login and 10 failures lock the router's web UI until a factory reset.
